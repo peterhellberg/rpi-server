@@ -41,11 +41,18 @@ func (s *Server) dashboard(w http.ResponseWriter, r *http.Request) {
 </div>
 <p class="muted footer">Booted: %s &middot; Updated: %s</p>
 <script>
-	setInterval(function() {
+(function() {
+	if (window.__fbTimer) return;          // don't stack intervals on htmx re-render
+	window.__fbTimer = setInterval(function() {
 		var img = document.getElementById('fb-img');
-		var base = img.src.split('&t=')[0];
-		img.src = base + '&t=' + Date.now();
+		if (!img) return;                   // element gone after an htmx swap
+		var pre = new Image();
+		pre.onload = function() {           // swap only once fully decoded — no flicker
+			img.src = pre.src;
+		};
+		pre.src = img.src.split('&t=')[0] + '&t=' + Date.now();
 	}, 2000);
+})();
 </script>
 `,
 		renderRuuviTags(data.RuuviTags),
