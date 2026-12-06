@@ -23,6 +23,56 @@ const indexHTML = `<!DOCTYPE html>
 		table { width: 100%; border-collapse: collapse; }
 		td, th { padding: 0.25rem 0.5rem; text-align: left; border-bottom: 1px solid #333; }
 		.muted { color: #888; font-size: 0.8rem; }
+		.card h2 {
+			display: flex;
+			align-items: center;
+			gap: 0.4rem;
+			font-size: 0.95rem;
+			text-transform: uppercase;
+			letter-spacing: 0.05em;
+			color: var(--muted, #888);
+			margin-bottom: 0.75rem;
+		}
+		.icon { font-size: 1.1rem; }
+		.stats {
+			display: flex;
+			flex-direction: column;
+			gap: 0.35rem;
+		}
+		.stat {
+			display: flex;
+			justify-content: space-between;
+			align-items: baseline;
+		}
+		.stat .label { font-size: 0.8rem; color: var(--muted, #888); }
+		.stat-val { font-size: 1.35rem; font-weight: 600; font-variant-numeric: tabular-nums; }
+		.stat-sub { font-size: 1rem; color: var(--muted, #888); }
+		.unit { font-size: 0.75em; font-weight: 400; margin-left: 0.2rem; color: var(--muted, #888); }
+		.stat-val.cold { color: #3b82f6; }
+		.stat-val.hot  { color: #ef4444; }
+		.seen {
+			margin-left: auto;
+			font-size: 0.7rem;
+			font-weight: 400;
+			text-transform: none;
+			letter-spacing: 0;
+			color: var(--muted, #888);
+			background: rgba(128,128,128,0.12);
+			padding: 0.1rem 0.45rem;
+			border-radius: 999px;
+		}
+		.section-title {
+			margin: 1.25rem 0 0.75rem;
+			display: flex;
+			align-items: center;
+			gap: 0.4rem;
+			font-size: 0.95rem;
+			text-transform: uppercase;
+			letter-spacing: 0.05em;
+			color: var(--muted, #888);
+		}
+		.footer { margin-top: 1.25rem; text-align: center; }
+		.tags-grid { grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); }
 	</style>
 </head>
 <body>

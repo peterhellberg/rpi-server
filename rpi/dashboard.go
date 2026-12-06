@@ -14,27 +14,32 @@ func (s *Server) dashboard(w http.ResponseWriter, r *http.Request) {
 	fmt.Fprintf(w, `
 <div class="grid">
 	<div class="card">
-		<h2>Sense HAT</h2>
-		<div><span class="val">%.1f</span> <span class="unit">&deg;C</span></div>
-		<div><span class="val">%.1f</span> <span class="unit">%%RH</span></div>
-		<div><span class="val">%.1f</span> <span class="unit">hPa</span></div>
-		<p class="muted">Pressure sensor temp: %.1f &deg;C</p>
+		<h2><span class="icon">&#127777;</span> Sense HAT</h2>
+		<div class="stats">
+			<div class="stat"><span class="label">Temperature</span><span class="stat-val %s">%s<span class="unit">&deg;C</span></span></div>
+			<div class="stat"><span class="label">Humidity</span><span class="stat-val">%s<span class="unit">%%RH</span></span></div>
+			<div class="stat"><span class="label">Pressure</span><span class="stat-val">%s<span class="unit">hPa</span></span></div>
+		</div>
+		<p class="muted">Pressure sensor temp: %s &deg;C</p>
 	</div>
 	<div class="card">
-		<h2>Tibber</h2>
-		<div><span class="val">%.0f</span> <span class="unit">öre</span></div>
-		<p class="muted">Energy: %.0f, Tax: %.0f</p>
+		<h2><span class="icon">&#9889;</span> Tibber</h2>
+		<div class="stats">
+			<div class="stat"><span class="label">Current price</span><span class="stat-val">%s<span class="unit">&ouml;re</span></span></div>
+			<div class="stat"><span class="label">Energy</span><span class="stat-sub">%s &ouml;re</span></div>
+			<div class="stat"><span class="label">Tax</span><span class="stat-sub">%s &ouml;re</span></div>
+		</div>
 	</div>
 	<div class="card">
-		<h2>Framebuffer</h2>
-		<a href="%s"><img id="fb-img" src="%s" style="width:100%%;border-radius:4px;" alt="framebuffer"></a>
-	</div>
-	<div class="card">
-		<h2>RuuviTags</h2>
-		%s
+		<h2><span class="icon">&#128421;</span> Framebuffer</h2>
+		<a href="%s" target="_blank"><img id="fb-img" src="%s" style="width:100%%;border-radius:6px;border:1px solid var(--border);display:block;" alt="framebuffer"></a>
 	</div>
 </div>
-<p class="muted">Booted: %s &middot; Updated: %s</p>
+<h2 class="section-title"><span class="icon">&#127774;</span> RuuviTags</h2>
+<div class="grid tags-grid">
+	%s
+</div>
+<p class="muted footer">Booted: %s &middot; Updated: %s</p>
 <script>
 	setInterval(function() {
 		var img = document.getElementById('fb-img');
@@ -43,13 +48,14 @@ func (s *Server) dashboard(w http.ResponseWriter, r *http.Request) {
 	}, 2000);
 </script>
 `,
-		data.SenseHat.Temperature,
-		data.SenseHat.Humidity,
-		data.SenseHat.Pressure,
-		data.SenseHat.PressureTemperature,
-		data.TibberCurrentPrice.Total,
-		data.TibberCurrentPrice.Energy,
-		data.TibberCurrentPrice.Tax,
+		tempClass(data.SenseHat.Temperature),
+		fmt.Sprintf("%.1f", data.SenseHat.Temperature),
+		fmt.Sprintf("%.1f", data.SenseHat.Humidity),
+		fmt.Sprintf("%.1f", data.SenseHat.Pressure),
+		fmt.Sprintf("%.1f", data.SenseHat.PressureTemperature),
+		fmt.Sprintf("%.0f", data.TibberCurrentPrice.Total),
+		fmt.Sprintf("%.0f", data.TibberCurrentPrice.Energy),
+		fmt.Sprintf("%.0f", data.TibberCurrentPrice.Tax),
 		data.Framebuffer,
 		data.Framebuffer,
 		renderRuuviTags(data.RuuviTags),
@@ -65,6 +71,40 @@ func shortMAC(mac string) string {
 	return mac
 }
 
+// tempClass colors the temperature value: blue when cold, red when hot.
+func tempClass(t float64) string {
+	switch {
+	case t < 10:
+		return "cold"
+	case t > 28:
+		return "hot"
+	}
+	return ""
+}
+
+// seenAgo renders a compact relative timestamp like "12s" or "3m".
+func seenAgo(t time.Time) string {
+	d := time.Since(t)
+	switch {
+	case d < time.Minute:
+		return fmt.Sprintf("%ds", int(d.Seconds()))
+	case d < time.Hour:
+		return fmt.Sprintf("%dm", int(d.Minutes()))
+	}
+	return fmt.Sprintf("%dh", int(d.Hours()))
+}
+
+// batteryIcon returns an emoji roughly matching the charge level.
+func batteryIcon(mv uint16) string {
+	switch {
+	case mv < 2200:
+		return "&#128336;" // empty-ish
+	case mv < 2400:
+		return "&#128338;" // low
+	}
+	return "&#128267;" // fine
+}
+
 func renderRuuviTags(tags RuuviTags) string {
 	if len(tags.RAWv1) == 0 && len(tags.RAWv2) == 0 {
 		return fmt.Sprintf(`<p class="muted">No tags seen in the last %s.</p>`, ruuviTTL)
@@ -75,27 +115,37 @@ func renderRuuviTags(tags RuuviTags) string {
 	for mac, t := range tags.RAWv2 {
 		out.WriteString(fmt.Sprintf(`
 <div class="card tag">
-	<h2>%s</h2>
-	<div><span class="val">%.1f</span> <span class="unit">&deg;C</span></div>
-	<div><span class="val">%.1f</span> <span class="unit">%%RH</span></div>
-	<div><span class="val">%.1f</span> <span class="unit">hPa</span></div>
-	<p class="muted">%d mV &middot; %d moves &middot; seen %s</p>
+	<h2><span class="icon">&#127774;</span> %s <span class="seen" title="%s">%s ago</span></h2>
+	<div class="stats">
+		<div class="stat"><span class="label">Temp</span><span class="stat-val %s">%.1f<span class="unit">&deg;C</span></span></div>
+		<div class="stat"><span class="label">Hum</span><span class="stat-val">%.0f<span class="unit">%%</span></span></div>
+		<div class="stat"><span class="label">hPa</span><span class="stat-val">%.0f</span></div>
+	</div>
+	<p class="muted">%s %d mV &middot; &#128099; %d moves</p>
 </div>`,
-			shortMAC(mac), t.Temperature, t.Humidity,
-			float64(t.Pressure+50000)/100.0, t.Battery, t.Movement,
-			t.Time.Format("15:04:05")))
+			shortMAC(mac),
+			t.Time.Format("15:04:05"), seenAgo(t.Time),
+			tempClass(t.Temperature), t.Temperature,
+			t.Humidity,
+			float64(t.Pressure+50000)/100.0,
+			batteryIcon(t.Battery), t.Battery, t.Movement,
+		))
 	}
 
 	for mac, t := range tags.RAWv1 {
 		out.WriteString(fmt.Sprintf(`
 <div class="card tag">
-	<h2>%s</h2>
-	<div><span class="val">%.1f</span> <span class="unit">&deg;C</span></div>
-	<div><span class="val">%.1f</span> <span class="unit">%%RH</span></div>
-	<p class="muted">seen %s</p>
+	<h2><span class="icon">&#127774;</span> %s <span class="seen" title="%s">%s ago</span></h2>
+	<div class="stats">
+		<div class="stat"><span class="label">Temp</span><span class="stat-val %s">%.1f<span class="unit">&deg;C</span></span></div>
+		<div class="stat"><span class="label">Hum</span><span class="stat-val">%.0f<span class="unit">%%</span></span></div>
+	</div>
 </div>`,
-			shortMAC(mac), t.Temperature, t.Humidity,
-			t.Time.Format("15:04:05")))
+			shortMAC(mac),
+			t.Time.Format("15:04:05"), seenAgo(t.Time),
+			tempClass(t.Temperature), t.Temperature,
+			t.Humidity,
+		))
 	}
 
 	return out.String()
