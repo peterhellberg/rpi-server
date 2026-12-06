@@ -1,6 +1,6 @@
 module rpi-server
 
-go 1.19
+go 1.27
 
 require (
 	github.com/MaitreDede/golang-evdev v0.0.0-20190830025009-af15a8dfbfeb

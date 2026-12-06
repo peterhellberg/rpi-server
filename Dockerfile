@@ -1,12 +1,11 @@
-FROM balenalib/raspberrypi3-alpine-golang:1.19-3.15 as builder
-WORKDIR /go/src/rpi-server
-COPY . ./
-RUN apk add musl-dev linux-headers
-RUN apk --no-cache add ca-certificates \
-  && update-ca-certificates
-RUN go install -a -tags netgo -ldflags '-extldflags "-static"'
+FROM golang:1.27-alpine AS builder
+WORKDIR /src
+COPY . .
+RUN apk add --no-cache build-base linux-headers ca-certificates \
+  && update-ca-certificates \
+  && go build -trimpath -tags netgo -ldflags '-s -w -extldflags "-static"' -o /rpi-server .
 
-FROM resin/scratch
+FROM scratch
 COPY --from=builder /etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/
-COPY --from=builder /go/bin/rpi-server /rpi-server
+COPY --from=builder /rpi-server /rpi-server
 CMD ["/rpi-server"]
