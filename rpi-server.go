@@ -32,45 +32,32 @@ import (
 	"rpi-server/sensehat/pressure"
 )
 
-const tibberGraphQLEndpoint = "https://api.tibber.com/v1-beta/gql"
-
-const tibberCurrentPriceQuery = `{
-  viewer {
-    home(id: "11995374-1a29-42e4-9087-e512cb1607a6") {
-      currentSubscription{
-        priceInfo{
-          current{
-            total
-            energy
-            tax
-          }
-        }
-      }
-    }
-  }
-}`
-
-var (
-	framebuffer   *screen.FrameBuffer
-	framebufferMu sync.RWMutex
-)
-
-func clear() {
-	framebufferMu.Lock()
-	defer framebufferMu.Unlock()
-
-	framebuffer = screen.NewFrameBuffer()
-
-	// Clear the Sense HAT screen
-	screen.Clear()
+func main() {
+	if err := run(os.Args); err != nil {
+		fmt.Println(err)
+		os.Exit(1)
+	}
 }
 
-func main() {
-	var path string
+type Config struct {
+	path string
+}
 
-	flag.StringVar(&path, "path", "/dev/input/event0", "path to the event device")
+func parse(args []string) (Config, error) {
+	var cfg Config
 
-	flag.Parse()
+	flags := flag.NewFlagSet(args[0], flag.ExitOnError)
+
+	flags.StringVar(&cfg.path, "path", "/dev/input/event0", "path to the event device")
+
+	return cfg, flags.Parse(args[1:])
+}
+
+func run(args []string) error {
+	cfg, err := parse(args)
+	if err != nil {
+		return err
+	}
 
 	// Setup the logger
 	logger := log.New(os.Stdout, "", 0)
@@ -86,9 +73,9 @@ func main() {
 
 	go scanRuuviTags(context.Background(), logger, server.ruuvi)
 
-	srv := setup(logger, server)
+	srv := newHTTPServer(server)
 
-	if path == "" {
+	if cfg.path == "" {
 		fmt.Println(srv.ListenAndServe())
 	} else {
 		go srv.ListenAndServe()
@@ -96,12 +83,12 @@ func main() {
 
 	var toggle bool
 
-	if path != "" {
+	if cfg.path != "" {
 		screen.Init()
 
-		device, err := input.Open(path)
+		device, err := input.Open(cfg.path)
 		if err != nil {
-			logger.Printf("Unable to open input device: %s\nError: %v\n", path, err)
+			logger.Printf("Unable to open input device: %s\nError: %v\n", cfg.path, err)
 			os.Exit(1)
 		}
 
@@ -152,6 +139,41 @@ func main() {
 			framebufferMu.Unlock()
 		}
 	}
+
+	return nil
+}
+
+const tibberGraphQLEndpoint = "https://api.tibber.com/v1-beta/gql"
+
+const tibberCurrentPriceQuery = `{
+  viewer {
+    home(id: "11995374-1a29-42e4-9087-e512cb1607a6") {
+      currentSubscription{
+        priceInfo{
+          current{
+            total
+            energy
+            tax
+          }
+        }
+      }
+    }
+  }
+}`
+
+var (
+	framebuffer   *screen.FrameBuffer
+	framebufferMu sync.RWMutex
+)
+
+func clear() {
+	framebufferMu.Lock()
+	defer framebufferMu.Unlock()
+
+	framebuffer = screen.NewFrameBuffer()
+
+	// Clear the Sense HAT screen
+	screen.Clear()
 }
 
 func handleSignals(logger *log.Logger) {
@@ -186,7 +208,7 @@ func draw(fb *screen.FrameBuffer, x0, y0, x1, y1 int, c rgb565.Color) {
 	}
 }
 
-func setup(logger *log.Logger, server *Server) *http.Server {
+func newHTTPServer(server *Server) *http.Server {
 	return &http.Server{
 		Addr:         getAddr(),
 		Handler:      server,
@@ -206,12 +228,10 @@ func getAddr() string {
 
 func newServer(options ...Option) *Server {
 	s := &Server{
-		logger: log.New(io.Discard, "", 0),
-		ruuvi:  newRuuviStore(),
-		Index: Index{
-			Booted:      time.Now(),
-			Framebuffer: "https://71a5013a854c18d844e976d4f264beb6.balena-devices.com/framebuffer.png?scale=64",
-		},
+		logger:      log.New(io.Discard, "", 0),
+		ruuvi:       newRuuviStore(),
+		Booted:      time.Now(),
+		Framebuffer: "https://71a5013a854c18d844e976d4f264beb6.balena-devices.com/framebuffer.png?scale=64",
 	}
 
 	for _, o := range options {
@@ -219,7 +239,9 @@ func newServer(options ...Option) *Server {
 	}
 
 	s.mux = http.NewServeMux()
+
 	s.mux.HandleFunc("/", s.index)
+	s.mux.HandleFunc("/data", s.data)
 	s.mux.HandleFunc("/clear", s.clear)
 	s.mux.HandleFunc("/pixel", s.pixel)
 	s.mux.HandleFunc("/framebuffer.png", s.framebuffer)
@@ -570,8 +592,8 @@ func scaleImage(img image.Image, scale int) image.Image {
 		for x := 0; x < b.Dx(); x++ {
 			c := img.At(b.Min.X+x, b.Min.Y+y)
 
-			for dy := 0; dy < scale; dy++ {
-				for dx := 0; dx < scale; dx++ {
+			for dy := range scale {
+				for dx := range scale {
 					out.SetRGBA(x*scale+dx, y*scale+dy, color.RGBAModel.Convert(c).(color.RGBA))
 				}
 			}
@@ -582,6 +604,10 @@ func scaleImage(img image.Image, scale int) image.Image {
 }
 
 func (s *Server) index(w http.ResponseWriter, r *http.Request) {
+	w.Write([]byte(`<h1>RPI-SERVER</h1>`))
+}
+
+func (s *Server) data(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/json; charset=utf-8")
 
 	idx := s.Index
