@@ -73,7 +73,28 @@ const indexHTML = `<!DOCTYPE html>
 		}
 		.footer { margin-top: 1.25rem; text-align: center; }
 		.tags-grid { grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); }
-	</style>
+    .subtle {
+    	opacity: 0.75;
+    }
+    .subtle:hover {
+    	opacity: 1;
+    }
+    .subtle .stat-val {
+    	font-size: 1.05rem;   /* smaller numbers than the Ruuvi cards */
+    	font-weight: 500;
+    }
+    .warn {
+    	margin-left: auto;
+    	font-size: 0.7rem;
+    	font-weight: 400;
+    	text-transform: none;
+    	letter-spacing: 0;
+    	color: #b45309;
+    	background: rgba(245, 158, 11, 0.15);
+    	padding: 0.1rem 0.45rem;
+    	border-radius: 999px;
+    }
+  </style>
 </head>
 <body>
 	<h1>RPI-SERVER</h1>

@@ -12,17 +12,22 @@ func (s *Server) dashboard(w http.ResponseWriter, r *http.Request) {
 
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	fmt.Fprintf(w, `
-<div class="grid">
-	<div class="card">
-		<h2><span class="icon">&#127777;</span> Sense HAT</h2>
+<h2 class="section-title"><span class="icon">&#127774;</span> RuuviTags</h2>
+<div class="grid tags-grid">
+	%s
+</div>
+
+<div class="grid secondary">
+	<div class="card subtle">
+		<h2><span class="icon">&#127777;</span> Sense HAT <span class="warn" title="Sensor sits directly on the RPi3 — reads several degrees high">&#9888;&#65039; unreliable</span></h2>
 		<div class="stats">
-			<div class="stat"><span class="label">Temperature</span><span class="stat-val %s">%s<span class="unit">&deg;C</span></span></div>
-			<div class="stat"><span class="label">Humidity</span><span class="stat-val">%s<span class="unit">%%RH</span></span></div>
+			<div class="stat"><span class="label">Temperature</span><span class="stat-val %s">~%s<span class="unit">&deg;C</span></span></div>
+			<div class="stat"><span class="label">Humidity</span><span class="stat-val">~%s<span class="unit">%%RH</span></span></div>
 			<div class="stat"><span class="label">Pressure</span><span class="stat-val">%s<span class="unit">hPa</span></span></div>
 		</div>
-		<p class="muted">Pressure sensor temp: %s &deg;C</p>
+		<p class="muted">Board-heated; temperature reads high. Pressure is reliable.</p>
 	</div>
-	<div class="card">
+	<div class="card subtle">
 		<h2><span class="icon">&#9889;</span> Tibber</h2>
 		<div class="stats">
 			<div class="stat"><span class="label">Current price</span><span class="stat-val">%s<span class="unit">&ouml;re</span></span></div>
@@ -30,14 +35,10 @@ func (s *Server) dashboard(w http.ResponseWriter, r *http.Request) {
 			<div class="stat"><span class="label">Tax</span><span class="stat-sub">%s &ouml;re</span></div>
 		</div>
 	</div>
-	<div class="card">
+	<div class="card subtle">
 		<h2><span class="icon">&#128421;</span> Framebuffer</h2>
 		<a href="%s" target="_blank"><img id="fb-img" src="%s" style="width:100%%;border-radius:6px;border:1px solid var(--border);display:block;" alt="framebuffer"></a>
 	</div>
-</div>
-<h2 class="section-title"><span class="icon">&#127774;</span> RuuviTags</h2>
-<div class="grid tags-grid">
-	%s
 </div>
 <p class="muted footer">Booted: %s &middot; Updated: %s</p>
 <script>
@@ -48,17 +49,16 @@ func (s *Server) dashboard(w http.ResponseWriter, r *http.Request) {
 	}, 2000);
 </script>
 `,
+		renderRuuviTags(data.RuuviTags),
 		tempClass(data.SenseHat.Temperature),
 		fmt.Sprintf("%.1f", data.SenseHat.Temperature),
 		fmt.Sprintf("%.1f", data.SenseHat.Humidity),
 		fmt.Sprintf("%.1f", data.SenseHat.Pressure),
-		fmt.Sprintf("%.1f", data.SenseHat.PressureTemperature),
 		fmt.Sprintf("%.0f", data.TibberCurrentPrice.Total),
 		fmt.Sprintf("%.0f", data.TibberCurrentPrice.Energy),
 		fmt.Sprintf("%.0f", data.TibberCurrentPrice.Tax),
 		data.Framebuffer,
 		data.Framebuffer,
-		renderRuuviTags(data.RuuviTags),
 		data.Booted.Format(time.RFC1123),
 		time.Now().Format("15:04:05"),
 	)
@@ -71,7 +71,6 @@ func shortMAC(mac string) string {
 	return mac
 }
 
-// tempClass colors the temperature value: blue when cold, red when hot.
 func tempClass(t float64) string {
 	switch {
 	case t < 10:
@@ -82,7 +81,6 @@ func tempClass(t float64) string {
 	return ""
 }
 
-// seenAgo renders a compact relative timestamp like "12s" or "3m".
 func seenAgo(t time.Time) string {
 	d := time.Since(t)
 	switch {
@@ -94,15 +92,14 @@ func seenAgo(t time.Time) string {
 	return fmt.Sprintf("%dh", int(d.Hours()))
 }
 
-// batteryIcon returns an emoji roughly matching the charge level.
 func batteryIcon(mv uint16) string {
 	switch {
 	case mv < 2200:
-		return "&#128336;" // empty-ish
+		return "&#128336;"
 	case mv < 2400:
-		return "&#128338;" // low
+		return "&#128338;"
 	}
-	return "&#128267;" // fine
+	return "&#128267;"
 }
 
 func renderRuuviTags(tags RuuviTags) string {
