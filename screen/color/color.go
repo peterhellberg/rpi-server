@@ -9,5 +9,6 @@ func New(red, green, blue uint8) Color {
 	r := red >> 3
 	g := green >> 2
 	b := blue >> 3
+
 	return Color(r)<<11 + Color(g)<<5 + Color(b)
 }

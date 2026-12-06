@@ -83,9 +83,11 @@ func (d *Device) write(data []byte) error {
 		if err != nil {
 			return err
 		}
+
 		if n == 0 {
 			return io.ErrShortWrite
 		}
+
 		data = data[n:]
 	}
 
@@ -98,6 +100,7 @@ func setSlaveAddr(f *os.File, addr uint8) error {
 		// A kernel driver may hold the address; force access to the sensor.
 		_, _, errno = syscall.Syscall(syscall.SYS_IOCTL, f.Fd(), i2cSlaveForce, uintptr(addr))
 	}
+
 	if errno != 0 {
 		return fmt.Errorf("set I2C slave address 0x%02X: %w", addr, errno)
 	}

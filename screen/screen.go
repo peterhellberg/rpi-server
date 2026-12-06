@@ -122,8 +122,8 @@ func Init() {
 	}
 }
 
-func draw(backBuffer string, fb *FrameBuffer) error {
-	f, err := os.Create(backBuffer)
+func draw(device string, fb *FrameBuffer) error {
+	f, err := os.Create(device)
 	if err != nil {
 		return err
 	}
@@ -144,12 +144,14 @@ func getDevice(name string) (string, error) {
 		if err != nil {
 			continue
 		}
+
 		fbName := strings.TrimSpace(string(b))
 		if fbName == name {
 			dev := filepath.Join("/dev", filepath.Base(dir))
 			return dev, nil
 		}
 	}
+
 	return "", errFrameBufferNotFound
 }
 

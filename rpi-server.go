@@ -32,7 +32,7 @@ import (
 	"rpi-server/sensehat/pressure"
 )
 
-const tibberGraphqlEndpoint = "https://api.tibber.com/v1-beta/gql"
+const tibberGraphQLEndpoint = "https://api.tibber.com/v1-beta/gql"
 
 const tibberCurrentPriceQuery = `{
   viewer {
@@ -79,19 +79,19 @@ func main() {
 
 	server := newServer(
 		logWith(logger),
-		senseHatSensors(),
+		withSenseHatSensors(),
 		kofiKeyFromEnv(),
 		tibberTokenFromEnv(),
 	)
 
 	go scanRuuviTags(context.Background(), logger, server.ruuvi)
 
-	hs := setup(logger, server)
+	srv := setup(logger, server)
 
 	if path == "" {
-		fmt.Println(hs.ListenAndServe())
+		fmt.Println(srv.ListenAndServe())
 	} else {
-		go hs.ListenAndServe()
+		go srv.ListenAndServe()
 	}
 
 	var toggle bool
@@ -162,7 +162,9 @@ func handleSignals(logger *log.Logger) {
 	go func() {
 		for range c {
 			framebufferMu.RLock()
+
 			initialized := framebuffer != nil
+
 			framebufferMu.RUnlock()
 
 			if initialized {
@@ -176,10 +178,10 @@ func handleSignals(logger *log.Logger) {
 	}()
 }
 
-func draw(fb *screen.FrameBuffer, a, b, m, n int, c rgb565.Color) {
-	for i := a; i < m; i++ {
-		for j := b; j < n; j++ {
-			fb.SetPixel(i, j, c)
+func draw(fb *screen.FrameBuffer, x0, y0, x1, y1 int, c rgb565.Color) {
+	for x := x0; x < x1; x++ {
+		for y := y0; y < y1; y++ {
+			fb.SetPixel(x, y, c)
 		}
 	}
 }
@@ -235,7 +237,7 @@ func logWith(logger *log.Logger) Option {
 	}
 }
 
-type senseHat struct {
+type senseHatReader struct {
 	mu       sync.Mutex
 	humidity *humidity.Sensor
 	pressure *pressure.Sensor
@@ -249,7 +251,7 @@ type SenseHatReading struct {
 	PressureTemperature float64
 }
 
-func senseHatSensors() Option {
+func withSenseHatSensors() Option {
 	return func(s *Server) {
 		h, err := humidity.New()
 		if err != nil {
@@ -261,34 +263,37 @@ func senseHatSensors() Option {
 		if err != nil {
 			h.Close()
 			s.log("Unable to open Sense HAT pressure sensor: %v", err)
+
 			return
 		}
 
-		s.senseHat = &senseHat{humidity: h, pressure: p}
+		s.senseHat = &senseHatReader{humidity: h, pressure: p}
 	}
 }
 
-func (s *senseHat) readings() (SenseHatReading, error) {
+func (s *senseHatReader) readings() (SenseHatReading, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
-	var r SenseHatReading
-	var errs []error
+	var (
+		reading SenseHatReading
+		errs    []error
+	)
 
 	if t, h, err := s.humidity.Read(); err != nil {
 		errs = append(errs, err)
 	} else {
-		r.Temperature, r.Humidity = t, h
+		reading.Temperature, reading.Humidity = t, h
 	}
 
 	if p, t, err := s.pressure.Read(); err != nil {
 		errs = append(errs, err)
 	} else {
-		r.Pressure = p
-		r.PressureTemperature = t
+		reading.Pressure = p
+		reading.PressureTemperature = t
 	}
 
-	return r, errors.Join(errs...)
+	return reading, errors.Join(errs...)
 }
 
 type ruuviV1 struct {
@@ -323,6 +328,7 @@ func newRuuviStore() *ruuviStore {
 func (s *ruuviStore) setV1(addr string, raw ruuvitag.RAWv1) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+
 	s.tags.RAWv1[addr] = ruuviV1{RAWv1: raw, Time: time.Now()}
 }
 
@@ -352,6 +358,7 @@ func (s *ruuviStore) snapshot() RuuviTags {
 			tags.RAWv1[addr] = raw
 		}
 	}
+
 	for addr, raw := range s.tags.RAWv2 {
 		if raw.Time.After(cutoff) {
 			tags.RAWv2[addr] = raw
@@ -383,16 +390,19 @@ func scanRuuviTags(ctx context.Context, logger *log.Logger, store *ruuviStore) {
 			if err != nil {
 				return
 			}
+
 			addr := a.Addr().String()
 			if addr == "" {
 				addr = ruuviMAC(raw.MAC)
 			}
+
 			store.setV2(addr, raw)
 		case ruuvitag.IsRAWv1(data):
 			raw, err := ruuvitag.ParseRAWv1(data)
 			if err != nil {
 				return
 			}
+
 			if addr := a.Addr().String(); addr != "" {
 				store.setV1(addr, raw)
 			}
@@ -409,6 +419,7 @@ func scanRuuviTags(ctx context.Context, logger *log.Logger, store *ruuviStore) {
 		if err != nil {
 			logger.Printf("BLE init failed: %v; retrying", err)
 			time.Sleep(10 * time.Second)
+
 			continue
 		}
 
@@ -440,10 +451,10 @@ type Server struct {
 	Index
 	mux         *http.ServeMux
 	logger      *log.Logger
-	senseHat    *senseHat
+	senseHat    *senseHatReader
 	ruuvi       *ruuviStore
 	tibberMu    sync.Mutex
-	tibberPrice tibberCurrentPrice
+	cachedPrice tibberPrice
 	tibberAt    time.Time
 	kofiKey     string
 	tibberToken string
@@ -459,7 +470,7 @@ func (s *Server) log(format string, v ...any) {
 	s.logger.Printf(format+"\n", v...)
 }
 
-type tibberCurrentPrice struct {
+type tibberPrice struct {
 	Total  float64
 	Energy float64
 	Tax    float64
@@ -467,11 +478,12 @@ type tibberCurrentPrice struct {
 
 const tibberTTL = time.Minute
 
-func (s *Server) tibberCurrentPrice(ctx context.Context) (tibberCurrentPrice, error) {
+func (s *Server) tibberCurrentPrice(ctx context.Context) (tibberPrice, error) {
 	s.tibberMu.Lock()
 	if time.Since(s.tibberAt) < tibberTTL {
-		cached := s.tibberPrice
+		cached := s.cachedPrice
 		s.tibberMu.Unlock()
+
 		return cached, nil
 	}
 	s.tibberMu.Unlock()
@@ -481,7 +493,7 @@ func (s *Server) tibberCurrentPrice(ctx context.Context) (tibberCurrentPrice, er
 			Home struct {
 				CurrentSubscription struct {
 					PriceInfo struct {
-						Current tibberCurrentPrice
+						Current tibberPrice
 					}
 				}
 			}
@@ -489,13 +501,13 @@ func (s *Server) tibberCurrentPrice(ctx context.Context) (tibberCurrentPrice, er
 	}
 
 	if err := s.graphQL(ctx, tibberCurrentPriceQuery, &resp); err != nil {
-		return tibberCurrentPrice{}, err
+		return tibberPrice{}, err
 	}
 
 	price := resp.Viewer.Home.CurrentSubscription.PriceInfo.Current
 
 	s.tibberMu.Lock()
-	s.tibberPrice = price
+	s.cachedPrice = price
 	s.tibberAt = time.Now()
 	s.tibberMu.Unlock()
 
@@ -510,10 +522,11 @@ func (s *Server) graphQL(ctx context.Context, query string, resp any) error {
 		return err
 	}
 
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, tibberGraphqlEndpoint, bytes.NewReader(body))
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, tibberGraphQLEndpoint, bytes.NewReader(body))
 	if err != nil {
 		return err
 	}
+
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("Authorization", "Bearer "+s.tibberToken)
 
@@ -523,28 +536,30 @@ func (s *Server) graphQL(ctx context.Context, query string, resp any) error {
 	}
 	defer res.Body.Close()
 
-	var gr struct {
+	var response struct {
 		Data   json.RawMessage `json:"data"`
 		Errors []struct {
 			Message string `json:"message"`
 		} `json:"errors"`
 	}
 
-	if err := json.NewDecoder(res.Body).Decode(&gr); err != nil {
+	if err := json.NewDecoder(res.Body).Decode(&response); err != nil {
 		if res.StatusCode != http.StatusOK {
 			return fmt.Errorf("tibber: status %d", res.StatusCode)
 		}
+
 		return err
 	}
 
-	if len(gr.Errors) > 0 {
-		return errors.New(gr.Errors[0].Message)
+	if len(response.Errors) > 0 {
+		return errors.New(response.Errors[0].Message)
 	}
-	if len(gr.Data) == 0 {
+
+	if len(response.Data) == 0 {
 		return errors.New("tibber: empty data")
 	}
 
-	return json.Unmarshal(gr.Data, resp)
+	return json.Unmarshal(response.Data, resp)
 }
 
 func scaleImage(img image.Image, scale int) image.Image {
@@ -554,6 +569,7 @@ func scaleImage(img image.Image, scale int) image.Image {
 	for y := 0; y < b.Dy(); y++ {
 		for x := 0; x < b.Dx(); x++ {
 			c := img.At(b.Min.X+x, b.Min.Y+y)
+
 			for dy := 0; dy < scale; dy++ {
 				for dx := 0; dx < scale; dx++ {
 					out.SetRGBA(x*scale+dx, y*scale+dy, color.RGBAModel.Convert(c).(color.RGBA))
@@ -571,7 +587,7 @@ func (s *Server) index(w http.ResponseWriter, r *http.Request) {
 	idx := s.Index
 
 	if tcp, err := s.tibberCurrentPrice(r.Context()); err == nil {
-		idx.TibberCurrentPrice = tibberCurrentPrice{
+		idx.TibberCurrentPrice = tibberPrice{
 			Total:  math.Round(tcp.Total * 100),
 			Energy: math.Round(tcp.Energy * 100),
 			Tax:    math.Round(tcp.Tax * 100),
@@ -601,7 +617,7 @@ func (s *Server) index(w http.ResponseWriter, r *http.Request) {
 type Index struct {
 	Booted             time.Time
 	Framebuffer        string
-	TibberCurrentPrice tibberCurrentPrice
+	TibberCurrentPrice tibberPrice
 	SenseHat           SenseHatReading
 	RuuviTags          RuuviTags
 }
@@ -635,18 +651,18 @@ func (s *Server) kofi(w http.ResponseWriter, r *http.Request) {
 
 	s.log("Ko-fi: %+v", data)
 
-	m, err := png.Decode(bytes.NewReader(kofiImage))
+	img, err := png.Decode(bytes.NewReader(kofiImage))
 	if err != nil {
 		s.log("Error: %v", err)
 		return
 	}
 
-	if m.Bounds().Eq(image.Rect(0, 0, 8, 8)) {
+	if img.Bounds().Eq(image.Rect(0, 0, 8, 8)) {
 		framebufferMu.Lock()
 		defer framebufferMu.Unlock()
 
 		if framebuffer != nil {
-			framebuffer.SetImage(m)
+			framebuffer.SetImage(img)
 			screen.Draw(framebuffer)
 		}
 	}
@@ -683,10 +699,11 @@ func (s *Server) updateFramebuffer(w http.ResponseWriter, r *http.Request) {
 
 	r.Body = http.MaxBytesReader(w, r.Body, 1<<20)
 
-	m, err := png.Decode(r.Body)
+	img, err := png.Decode(r.Body)
 	if err != nil {
 		s.log("Error: %v", err)
 		w.WriteHeader(http.StatusBadRequest)
+
 		return
 	}
 
@@ -698,13 +715,13 @@ func (s *Server) updateFramebuffer(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	b := m.Bounds()
+	bounds := img.Bounds()
 
-	if b.Eq(image.Rect(0, 0, 8, 8)) {
-		framebuffer.SetImage(m)
+	if bounds.Eq(image.Rect(0, 0, 8, 8)) {
+		framebuffer.SetImage(img)
 		screen.Draw(framebuffer)
 	} else {
-		s.log("Wrong image bounds %v", b)
+		s.log("Wrong image bounds %v", bounds)
 	}
 }
 
@@ -723,7 +740,7 @@ func (s *Server) pixel(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	var v struct {
+	var pixelData struct {
 		X int
 		Y int
 		R uint8
@@ -733,7 +750,7 @@ func (s *Server) pixel(w http.ResponseWriter, r *http.Request) {
 
 	r.Body = http.MaxBytesReader(w, r.Body, 4096)
 
-	if err := json.NewDecoder(r.Body).Decode(&v); err != nil {
+	if err := json.NewDecoder(r.Body).Decode(&pixelData); err != nil {
 		w.WriteHeader(http.StatusBadRequest)
 		return
 	}
@@ -746,9 +763,9 @@ func (s *Server) pixel(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	c := color.RGBA{R: v.R, G: v.G, B: v.B, A: 0xff}
+	c := color.RGBA{R: pixelData.R, G: pixelData.G, B: pixelData.B, A: 0xff}
 
-	framebuffer.Set(v.X, v.Y, c)
+	framebuffer.Set(pixelData.X, pixelData.Y, c)
 
 	screen.Draw(framebuffer)
 }

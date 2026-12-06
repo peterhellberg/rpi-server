@@ -68,6 +68,7 @@ func (s *Sensor) Temperature() (float64, error) {
 	}
 
 	raw := int16(b[1])<<8 | int16(b[0])
+
 	return 42.5 + float64(raw)/480.0, nil
 }
 
@@ -76,7 +77,9 @@ func (s *Sensor) Read() (pressure, temperature float64, err error) {
 	if pressure, err = s.Pressure(); err != nil {
 		return
 	}
+
 	temperature, err = s.Temperature()
+
 	return
 }
 

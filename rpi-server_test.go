@@ -35,9 +35,11 @@ func TestScaleImage(t *testing.T) {
 	if want := image.Rect(0, 0, 4, 4); out.Bounds() != want {
 		t.Fatalf("bounds = %v, want %v", out.Bounds(), want)
 	}
+
 	if got := out.At(0, 0); got != (color.RGBA{R: 255, A: 255}) {
 		t.Errorf("top-left = %v", got)
 	}
+
 	if got := out.At(3, 3); got != (color.RGBA{B: 255, A: 255}) {
 		t.Errorf("bottom-right = %v", got)
 	}

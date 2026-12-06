@@ -24,6 +24,7 @@ func TestReadEvent(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+
 	if got != want {
 		t.Errorf("got %+v, want %+v", got, want)
 	}

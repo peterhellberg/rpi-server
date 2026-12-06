@@ -40,6 +40,7 @@ func Open(path string) (*Device, error) {
 	if err != nil {
 		return nil, err
 	}
+
 	if fi.Mode()&os.ModeCharDevice == 0 {
 		return nil, fmt.Errorf("%s: not a character device", path)
 	}
@@ -68,6 +69,8 @@ func (d *Device) Read() (Event, error) {
 
 func readEvent(r io.Reader) (Event, error) {
 	var ev Event
+
 	err := binary.Read(r, binary.LittleEndian, &ev)
+
 	return ev, err
 }

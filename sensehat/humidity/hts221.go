@@ -71,6 +71,7 @@ func (s *Sensor) Humidity() (float64, error) {
 	}
 
 	raw := int16(b[1])<<8 | int16(b[0])
+
 	return (float64(raw)-float64(s.cal.h0Out))/float64(s.cal.h1Out-s.cal.h0Out)*
 		(s.cal.h1-s.cal.h0) + s.cal.h0, nil
 }
@@ -83,6 +84,7 @@ func (s *Sensor) Temperature() (float64, error) {
 	}
 
 	raw := int16(b[1])<<8 | int16(b[0])
+
 	return (float64(raw)-float64(s.cal.t0Out))/float64(s.cal.t1Out-s.cal.t0Out)*
 		(s.cal.t1-s.cal.t0) + s.cal.t0, nil
 }
@@ -92,7 +94,9 @@ func (s *Sensor) Read() (humidity, temperature float64, err error) {
 	if humidity, err = s.Humidity(); err != nil {
 		return
 	}
+
 	temperature, err = s.Temperature()
+
 	return
 }
 
