@@ -27,7 +27,7 @@ func (s *Server) dashboard(w http.ResponseWriter, r *http.Request) {
 	</div>
 	<div class="card">
 		<h2>Framebuffer</h2>
-		<a href="%s"><img src="%s" style="width:100%%;border-radius:4px;" alt="framebuffer"></a>
+		<a href="%s"><img id="fb-img" src="%s" style="width:100%%;border-radius:4px;" alt="framebuffer"></a>
 	</div>
 	<div class="card">
 		<h2>RuuviTags</h2>
@@ -35,6 +35,13 @@ func (s *Server) dashboard(w http.ResponseWriter, r *http.Request) {
 	</div>
 </div>
 <p class="muted">Booted: %s &middot; Updated: %s</p>
+<script>
+	setInterval(function() {
+		var img = document.getElementById('fb-img');
+		var base = img.src.split('&t=')[0];
+		img.src = base + '&t=' + Date.now();
+	}, 2000);
+</script>
 `,
 		data.SenseHat.Temperature,
 		data.SenseHat.Humidity,
