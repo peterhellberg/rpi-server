@@ -1,6 +1,7 @@
 package rpi
 
 import (
+	"context"
 	"encoding/json"
 	"math"
 	"net/http"
@@ -23,12 +24,10 @@ func newTibberCurrentPrice(tcp tibberPrice) tibberPrice {
 	}
 }
 
-func (s *Server) data(w http.ResponseWriter, r *http.Request) {
-	w.Header().Set("Content-Type", "application/json; charset=utf-8")
-
+func (s *Server) collectData(ctx context.Context) Data {
 	data := s.Data
 
-	if tcp, err := s.tibberCurrentPrice(r.Context()); err == nil {
+	if tcp, err := s.tibberCurrentPrice(ctx); err == nil {
 		data.TibberCurrentPrice = newTibberCurrentPrice(tcp)
 
 		s.log("TibberCurrentPrice: %v", data.TibberCurrentPrice)
@@ -47,7 +46,13 @@ func (s *Server) data(w http.ResponseWriter, r *http.Request) {
 		data.SenseHat = reading
 	}
 
-	if err := json.NewEncoder(w).Encode(data); err != nil {
+	return data
+}
+
+func (s *Server) data(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+
+	if err := json.NewEncoder(w).Encode(s.collectData(r.Context())); err != nil {
 		s.log("Error encoding index: %v", err)
 	}
 }

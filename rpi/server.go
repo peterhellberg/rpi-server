@@ -24,6 +24,7 @@ func NewServer(options ...Option) *Server {
 
 	s.mux.HandleFunc("/", s.index)
 	s.mux.HandleFunc("/data", s.data)
+	s.mux.HandleFunc("/dashboard", s.dashboard)
 	s.mux.HandleFunc("/clear", s.clear)
 	s.mux.HandleFunc("/pixel", s.pixel)
 	s.mux.HandleFunc("/framebuffer.png", s.framebuffer)
