@@ -17,6 +17,7 @@ func main() {
 
 type Config struct {
 	path string
+	dev  bool
 }
 
 func parse(args []string) (Config, error) {
@@ -25,6 +26,7 @@ func parse(args []string) (Config, error) {
 	flags := flag.NewFlagSet(args[0], flag.ExitOnError)
 
 	flags.StringVar(&cfg.path, "path", "/dev/input/event0", "path to the event device")
+	flags.BoolVar(&cfg.dev, "dev", false, "run locally without Raspberry Pi hardware, using simulated data")
 
 	return cfg, flags.Parse(args[1:])
 }
@@ -37,5 +39,5 @@ func run(args []string) error {
 
 	logger := log.New(os.Stdout, "", 0)
 
-	return rpi.Run(cfg.path, logger)
+	return rpi.Run(cfg.path, cfg.dev, logger)
 }

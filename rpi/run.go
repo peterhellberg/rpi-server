@@ -13,8 +13,12 @@ import (
 	"time"
 )
 
-func Run(path string, logger *log.Logger) error {
+func Run(path string, dev bool, logger *log.Logger) error {
 	handleSignals(logger)
+
+	if dev {
+		return runDev(logger)
+	}
 
 	server := NewServer(
 		logWith(logger),
@@ -25,7 +29,7 @@ func Run(path string, logger *log.Logger) error {
 
 	go scanRuuviTags(context.Background(), logger, server.ruuvi)
 
-	srv := newHTTPServer(server)
+	srv := newHTTPServer(server, ":80")
 
 	if path == "" {
 		fmt.Println(srv.ListenAndServe())
@@ -102,9 +106,9 @@ func Run(path string, logger *log.Logger) error {
 	return nil
 }
 
-func newHTTPServer(server *Server) *http.Server {
+func newHTTPServer(server *Server, fallbackAddr string) *http.Server {
 	return &http.Server{
-		Addr:         getAddr(),
+		Addr:         getAddr(fallbackAddr),
 		Handler:      server,
 		ReadTimeout:  5 * time.Second,
 		WriteTimeout: 10 * time.Second,
@@ -112,12 +116,12 @@ func newHTTPServer(server *Server) *http.Server {
 	}
 }
 
-func getAddr() string {
+func getAddr(fallback string) string {
 	if port := os.Getenv("PORT"); port != "" {
 		return ":" + port
 	}
 
-	return ":80"
+	return fallback
 }
 
 func handleSignals(logger *log.Logger) {
