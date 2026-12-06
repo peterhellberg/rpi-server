@@ -21,17 +21,17 @@ func (s *Server) dashboard(w http.ResponseWriter, r *http.Request) {
 	<div class="card subtle">
 		<h2><span class="icon">&#127777;</span> Sense HAT <span class="warn" title="Sensor sits directly on the RPi3 — reads several degrees high">&#9888;&#65039; unreliable</span></h2>
 		<div class="stats">
-			<div class="stat"><span class="label">Temperature</span><span class="stat-val %s">~%s<span class="unit">&deg;C</span></span></div>
-			<div class="stat"><span class="label">Humidity</span><span class="stat-val">~%s<span class="unit">%%RH</span></span></div>
-			<div class="stat"><span class="label">Pressure</span><span class="stat-val">%s<span class="unit">hPa</span></span></div>
+			<div class="stat"><span class="label">Temperature</span><span class="stat-val %s">~%.1f<span class="unit">&deg;C</span></span></div>
+			<div class="stat"><span class="label">Humidity</span><span class="stat-val">~%.1f<span class="unit">%%RH</span></span></div>
+			<div class="stat"><span class="label">Pressure</span><span class="stat-val">%.1f<span class="unit">hPa</span></span></div>
 		</div>
 	</div>
 	<div class="card subtle">
 		<h2><span class="icon">&#9889;</span> Tibber</h2>
 		<div class="stats">
-			<div class="stat"><span class="label">Price</span><span class="stat-val">%s<span class="unit">&ouml;re</span></span></div>
-			<div class="stat"><span class="label">Energy</span><span class="stat-sub">%s</span></div>
-			<div class="stat"><span class="label">Tax</span><span class="stat-sub">%s</span></div>
+			<div class="stat"><span class="label">Price</span><span class="stat-val">%.0f<span class="unit">&ouml;re</span></span></div>
+			<div class="stat"><span class="label">Energy</span><span class="stat-sub">%.0f</span></div>
+			<div class="stat"><span class="label">Tax</span><span class="stat-sub">%.0f</span></div>
 		</div>
 	</div>
 	<div class="card subtle">
@@ -43,12 +43,12 @@ func (s *Server) dashboard(w http.ResponseWriter, r *http.Request) {
 `,
 		renderRuuviTags(data.RuuviTags),
 		tempClass(data.SenseHat.Temperature),
-		fmt.Sprintf("%.1f", data.SenseHat.Temperature),
-		fmt.Sprintf("%.1f", data.SenseHat.Humidity),
-		fmt.Sprintf("%.1f", data.SenseHat.Pressure),
-		fmt.Sprintf("%.0f", data.TibberCurrentPrice.Total),
-		fmt.Sprintf("%.0f", data.TibberCurrentPrice.Energy),
-		fmt.Sprintf("%.0f", data.TibberCurrentPrice.Tax),
+		data.SenseHat.Temperature,
+		data.SenseHat.Humidity,
+		data.SenseHat.Pressure,
+		data.TibberCurrentPrice.Total,
+		data.TibberCurrentPrice.Energy,
+		data.TibberCurrentPrice.Tax,
 		data.Booted.Format(time.RFC1123),
 		time.Now().Format("15:04:05"),
 	)
@@ -103,7 +103,7 @@ func renderRuuviTags(tags RuuviTags) string {
 	var out strings.Builder
 
 	for mac, t := range tags.RAWv2 {
-		out.WriteString(fmt.Sprintf(`
+		fmt.Fprintf(&out, `
 <div class="card tag">
 	<h2><span class="icon">&#127774;</span> %s <span class="seen" title="%s">%s ago</span></h2>
 	<div class="stats">
@@ -119,11 +119,11 @@ func renderRuuviTags(tags RuuviTags) string {
 			t.Humidity,
 			float64(t.Pressure+50000)/100.0,
 			batteryIcon(t.Battery), t.Battery, t.Movement,
-		))
+		)
 	}
 
 	for mac, t := range tags.RAWv1 {
-		out.WriteString(fmt.Sprintf(`
+		fmt.Fprintf(&out, `
 <div class="card tag">
 	<h2><span class="icon">&#127774;</span> %s <span class="seen" title="%s">%s ago</span></h2>
 	<div class="stats">
@@ -135,7 +135,7 @@ func renderRuuviTags(tags RuuviTags) string {
 			t.Time.Format("15:04:05"), seenAgo(t.Time),
 			tempClass(t.Temperature), t.Temperature,
 			t.Humidity,
-		))
+		)
 	}
 
 	return out.String()
