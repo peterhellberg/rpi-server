@@ -6,7 +6,6 @@ import (
 	"errors"
 	"image"
 	"image/color"
-	"io/ioutil"
 	"os"
 	"path/filepath"
 	"strings"
@@ -141,7 +140,7 @@ func getDevice(name string) (string, error) {
 	}
 
 	for _, dir := range matches {
-		b, err := ioutil.ReadFile(filepath.Join(dir, "name"))
+		b, err := os.ReadFile(filepath.Join(dir, "name"))
 		if err != nil {
 			continue
 		}

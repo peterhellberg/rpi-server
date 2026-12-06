@@ -6,7 +6,7 @@ import (
 	"flag"
 	"fmt"
 	"image/png"
-	"io/ioutil"
+	"io"
 	"log"
 	"math"
 	"net/http"
@@ -196,7 +196,7 @@ func getAddr() string {
 
 func newServer(options ...Option) *Server {
 	s := &Server{
-		logger: log.New(ioutil.Discard, "", 0),
+		logger: log.New(io.Discard, "", 0),
 		tibber: graphql.NewClient(tibberGraphqlEndpoint),
 		Index: Index{
 			Booted:      time.Now(),
@@ -254,7 +254,7 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	s.mux.ServeHTTP(w, r)
 }
 
-func (s *Server) log(format string, v ...interface{}) {
+func (s *Server) log(format string, v ...any) {
 	s.logger.Printf(format+"\n", v...)
 }
 
@@ -287,7 +287,7 @@ func (s *Server) tibberCurrentPrice(ctx context.Context) (tibberCurrentPrice, er
 }
 
 func (s *Server) tibberRequest(query string) *graphql.Request {
-	req := graphql.NewRequest(tibberCurrentPriceQuery)
+	req := graphql.NewRequest(query)
 
 	req.Header.Add("Authorization", "Bearer "+s.tibberToken)
 
@@ -389,6 +389,11 @@ func (s *Server) updateFramebuffer(w http.ResponseWriter, r *http.Request) {
 	}
 	defer r.Body.Close()
 
+	if framebuffer == nil {
+		w.WriteHeader(http.StatusServiceUnavailable)
+		return
+	}
+
 	b := m.Bounds()
 
 	if b.Eq(gfx.IR(0, 0, 8, 8)) {
@@ -424,6 +429,11 @@ func (s *Server) pixel(w http.ResponseWriter, r *http.Request) {
 
 	if err := json.NewDecoder(r.Body).Decode(&v); err != nil {
 		w.WriteHeader(http.StatusBadRequest)
+		return
+	}
+
+	if framebuffer == nil {
+		w.WriteHeader(http.StatusServiceUnavailable)
 		return
 	}
 
