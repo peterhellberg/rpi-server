@@ -238,9 +238,10 @@ type senseHat struct {
 
 // SenseHatReading holds the Sense HAT environment sensor values.
 type SenseHatReading struct {
-	Temperature float64
-	Humidity    float64
-	Pressure    float64
+	Temperature         float64
+	Humidity            float64
+	Pressure            float64
+	PressureTemperature float64
 }
 
 func senseHatSensors() Option {
@@ -272,10 +273,11 @@ func (s *senseHat) readings() (SenseHatReading, error) {
 		r.Temperature, r.Humidity = t, h
 	}
 
-	if p, _, err := s.pressure.Read(); err != nil {
+	if p, t, err := s.pressure.Read(); err != nil {
 		errs = append(errs, err)
 	} else {
 		r.Pressure = p
+		r.PressureTemperature = t
 	}
 
 	return r, errors.Join(errs...)

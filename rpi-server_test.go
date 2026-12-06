@@ -16,7 +16,7 @@ func TestIndexJSONIncludesSenseHat(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	for _, key := range []string{`"SenseHat"`, `"Temperature"`, `"Humidity"`, `"Pressure"`} {
+	for _, key := range []string{`"SenseHat"`, `"Temperature"`, `"Humidity"`, `"Pressure"`, `"PressureTemperature"`} {
 		if !strings.Contains(string(b), key) {
 			t.Errorf("missing %s in %s", key, b)
 		}
