@@ -145,11 +145,12 @@ func scanRuuviTags(ctx context.Context, logger *log.Logger, store *ruuviStore) {
 
 		ble.SetDefaultDevice(d)
 
-		if err := ble.Scan(ctx, true, handle, filter); ctx.Err() != nil {
+		err = ble.Scan(ctx, true, handle, filter)
+		if ctx.Err() != nil {
 			return
-		} else {
-			logger.Printf("BLE scan stopped: %v; restarting", err)
 		}
+
+		logger.Printf("BLE scan stopped: %v; restarting", err)
 
 		time.Sleep(5 * time.Second)
 	}
