@@ -6,6 +6,7 @@ import (
 	"log"
 	"net/http"
 	"os"
+	"os/signal"
 	"rpi-server/input"
 	"rpi-server/screen"
 	"rpi-server/screen/color"
@@ -99,7 +100,6 @@ func Run(path string, logger *log.Logger) error {
 	}
 
 	return nil
-
 }
 
 func newHTTPServer(server *Server) *http.Server {
@@ -118,4 +118,36 @@ func getAddr() string {
 	}
 
 	return ":80"
+}
+
+func handleSignals(logger *log.Logger) {
+	c := make(chan os.Signal, 1)
+
+	signal.Notify(c, os.Interrupt)
+
+	go func() {
+		for range c {
+			framebufferMu.RLock()
+
+			initialized := framebuffer != nil
+
+			framebufferMu.RUnlock()
+
+			if initialized {
+				logger.Println("Clearing the screen...")
+
+				clear()
+			}
+
+			os.Exit(0)
+		}
+	}()
+}
+
+func draw(fb *screen.FrameBuffer, x0, y0, x1, y1 int, c color.Color) {
+	for x := x0; x < x1; x++ {
+		for y := y0; y < y1; y++ {
+			fb.SetPixel(x, y, c)
+		}
+	}
 }

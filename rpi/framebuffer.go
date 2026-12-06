@@ -1,14 +1,14 @@
 package rpi
 
 import (
+	"bytes"
+	"encoding/base64"
+	"fmt"
+	"html"
 	"image"
 	"image/png"
-	"log"
 	"net/http"
-	"os"
-	"os/signal"
 	"rpi-server/screen"
-	"rpi-server/screen/color"
 	"strconv"
 	"sync"
 )
@@ -17,38 +17,6 @@ var (
 	framebuffer   *screen.FrameBuffer
 	framebufferMu sync.RWMutex
 )
-
-func handleSignals(logger *log.Logger) {
-	c := make(chan os.Signal, 1)
-
-	signal.Notify(c, os.Interrupt)
-
-	go func() {
-		for range c {
-			framebufferMu.RLock()
-
-			initialized := framebuffer != nil
-
-			framebufferMu.RUnlock()
-
-			if initialized {
-				logger.Println("Clearing the screen...")
-
-				clear()
-			}
-
-			os.Exit(0)
-		}
-	}()
-}
-
-func draw(fb *screen.FrameBuffer, x0, y0, x1, y1 int, c color.Color) {
-	for x := x0; x < x1; x++ {
-		for y := y0; y < y1; y++ {
-			fb.SetPixel(x, y, c)
-		}
-	}
-}
 
 func (s *Server) framebuffer(w http.ResponseWriter, r *http.Request) {
 	if r.Method == http.MethodPost {
@@ -83,8 +51,6 @@ func (s *Server) framebuffer(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) updateFramebuffer(w http.ResponseWriter, r *http.Request) {
-	defer r.Body.Close()
-
 	r.Body = http.MaxBytesReader(w, r.Body, 1<<20)
 
 	img, err := png.Decode(r.Body)
@@ -113,4 +79,44 @@ func (s *Server) updateFramebuffer(w http.ResponseWriter, r *http.Request) {
 	} else {
 		s.log("Wrong image bounds %v", bounds)
 	}
+}
+
+// framebufferHTML serves the framebuffer as an <img> fragment for htmx to swap in.
+//
+// The PNG is inlined as a data URI, so each poll is a single request and the
+// swap never shows a half-loaded image.
+func (s *Server) framebufferHTML(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	w.Header().Set("Cache-Control", "no-store")
+
+	src, err := framebufferDataURI()
+	if err != nil {
+		s.log("Error encoding framebuffer: %v", err)
+	}
+
+	if src == "" {
+		fmt.Fprint(w, `<p class="muted">No framebuffer</p>`)
+
+		return
+	}
+
+	fmt.Fprintf(w, `<a href="%s" target="_blank"><img id="fb-img" src="%s" alt="framebuffer"></a>`,
+		html.EscapeString(s.Framebuffer), src)
+}
+
+func framebufferDataURI() (string, error) {
+	framebufferMu.RLock()
+	defer framebufferMu.RUnlock()
+
+	if framebuffer == nil {
+		return "", nil
+	}
+
+	var buf bytes.Buffer
+
+	if err := png.Encode(&buf, framebuffer); err != nil {
+		return "", err
+	}
+
+	return "data:image/png;base64," + base64.StdEncoding.EncodeToString(buf.Bytes()), nil
 }
