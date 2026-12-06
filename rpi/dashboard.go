@@ -22,7 +22,7 @@ func (s *Server) dashboard(w http.ResponseWriter, r *http.Request) {
 	</div>
 	<div class="card">
 		<h2>Tibber</h2>
-		<div><span class="val">%.0f</span> <span class="unit">&oslash;re</span></div>
+		<div><span class="val">%.0f</span> <span class="unit">öre</span></div>
 		<p class="muted">Energy: %.0f, Tax: %.0f</p>
 	</div>
 	<div class="card">
@@ -40,34 +40,56 @@ func (s *Server) dashboard(w http.ResponseWriter, r *http.Request) {
 		data.SenseHat.Humidity,
 		data.SenseHat.Pressure,
 		data.SenseHat.PressureTemperature,
-		data.TibberCurrentPrice.Total, data.TibberCurrentPrice.Energy, data.TibberCurrentPrice.Tax,
-		data.Framebuffer, data.Framebuffer,
+		data.TibberCurrentPrice.Total,
+		data.TibberCurrentPrice.Energy,
+		data.TibberCurrentPrice.Tax,
+		data.Framebuffer,
+		data.Framebuffer,
 		renderRuuviTags(data.RuuviTags),
 		data.Booted.Format(time.RFC1123),
 		time.Now().Format("15:04:05"),
 	)
 }
 
+func shortMAC(mac string) string {
+	if len(mac) > 5 {
+		return mac[len(mac)-5:] // "75:7f"
+	}
+	return mac
+}
+
 func renderRuuviTags(tags RuuviTags) string {
 	if len(tags.RAWv1) == 0 && len(tags.RAWv2) == 0 {
-		return `<p class="muted">No tags seen in the last %s.</p>`
+		return fmt.Sprintf(`<p class="muted">No tags seen in the last %s.</p>`, ruuviTTL)
 	}
 
 	var out strings.Builder
 
-	out.WriteString(`<table><tr><th>MAC</th><th>Temp</th><th>Hum</th><th>hPa</th><th>Batt</th><th>Moves</th><th>Seen</th></tr>`)
-
 	for mac, t := range tags.RAWv2 {
-		out.WriteString(fmt.Sprintf(`<tr><td>%s</td><td>%.2f &deg;C</td><td>%.1f %%</td><td>%.1f</td><td>%d mV</td><td>%d</td><td>%s</td></tr>`,
-			mac, t.Temperature, t.Humidity, float64(t.Pressure+50000)/100.0, t.Battery, t.Movement,
+		out.WriteString(fmt.Sprintf(`
+<div class="card tag">
+	<h2>%s</h2>
+	<div><span class="val">%.1f</span> <span class="unit">&deg;C</span></div>
+	<div><span class="val">%.1f</span> <span class="unit">%%RH</span></div>
+	<div><span class="val">%.1f</span> <span class="unit">hPa</span></div>
+	<p class="muted">%d mV &middot; %d moves &middot; seen %s</p>
+</div>`,
+			shortMAC(mac), t.Temperature, t.Humidity,
+			float64(t.Pressure+50000)/100.0, t.Battery, t.Movement,
 			t.Time.Format("15:04:05")))
 	}
 
 	for mac, t := range tags.RAWv1 {
-		out.WriteString(fmt.Sprintf(`<tr><td>%s</td><td>%.2f &deg;C</td><td>%.1f %%</td><td>%.1f</td><td>&ndash;</td><td>&ndash;</td><td>%s</td></tr>`,
-			mac, t.Temperature, t.Humidity, float64(t.Pressure)/100.0,
+		out.WriteString(fmt.Sprintf(`
+<div class="card tag">
+	<h2>%s</h2>
+	<div><span class="val">%.1f</span> <span class="unit">&deg;C</span></div>
+	<div><span class="val">%.1f</span> <span class="unit">%%RH</span></div>
+	<p class="muted">seen %s</p>
+</div>`,
+			shortMAC(mac), t.Temperature, t.Humidity,
 			t.Time.Format("15:04:05")))
 	}
 
-	return out.String() + `</table>`
+	return out.String()
 }
