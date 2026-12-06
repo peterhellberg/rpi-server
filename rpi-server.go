@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"flag"
 	"fmt"
 	"image/png"
@@ -20,7 +21,9 @@ import (
 	color "github.com/nathany/bobblehat/sense/screen/color"
 	gfx "github.com/peterhellberg/gfx"
 
-	screen "rpi-server/screen"
+	"rpi-server/screen"
+	"rpi-server/sensehat/humidity"
+	"rpi-server/sensehat/pressure"
 )
 
 const tibberGraphqlEndpoint = "https://api.tibber.com/v1-beta/gql"
@@ -64,6 +67,7 @@ func main() {
 
 	server := newServer(
 		logWith(logger),
+		senseHatSensors(),
 		kofiKeyFromEnv(),
 		tibberTokenFromEnv(),
 	)
@@ -227,6 +231,56 @@ func logWith(logger *log.Logger) Option {
 	}
 }
 
+type senseHat struct {
+	humidity *humidity.Sensor
+	pressure *pressure.Sensor
+}
+
+// SenseHatReading holds the Sense HAT environment sensor values.
+type SenseHatReading struct {
+	Temperature float64
+	Humidity    float64
+	Pressure    float64
+}
+
+func senseHatSensors() Option {
+	return func(s *Server) {
+		h, err := humidity.New()
+		if err != nil {
+			s.log("Unable to open Sense HAT humidity sensor: %v", err)
+			return
+		}
+
+		p, err := pressure.New()
+		if err != nil {
+			h.Close()
+			s.log("Unable to open Sense HAT pressure sensor: %v", err)
+			return
+		}
+
+		s.senseHat = &senseHat{humidity: h, pressure: p}
+	}
+}
+
+func (s *senseHat) readings() (SenseHatReading, error) {
+	var r SenseHatReading
+	var errs []error
+
+	if t, h, err := s.humidity.Read(); err != nil {
+		errs = append(errs, err)
+	} else {
+		r.Temperature, r.Humidity = t, h
+	}
+
+	if p, _, err := s.pressure.Read(); err != nil {
+		errs = append(errs, err)
+	} else {
+		r.Pressure = p
+	}
+
+	return r, errors.Join(errs...)
+}
+
 func kofiKeyFromEnv() Option {
 	return func(s *Server) {
 		s.kofiKey = os.Getenv("KOFI_KEY")
@@ -244,6 +298,7 @@ type Server struct {
 	mux         *http.ServeMux
 	logger      *log.Logger
 	tibber      *graphql.Client
+	senseHat    *senseHat
 	kofiKey     string
 	tibberToken string
 }
@@ -309,13 +364,25 @@ func (s *Server) index(w http.ResponseWriter, r *http.Request) {
 		s.log("Error: %v", err)
 	}
 
-	json.NewEncoder(w).Encode(s.Index)
+	idx := s.Index
+
+	if s.senseHat != nil {
+		r, err := s.senseHat.readings()
+		if err != nil {
+			s.log("SenseHatReading error: %v", err)
+		}
+
+		idx.SenseHat = r
+	}
+
+	json.NewEncoder(w).Encode(idx)
 }
 
 type Index struct {
 	Booted             time.Time
 	Framebuffer        string
 	TibberCurrentPrice tibberCurrentPrice
+	SenseHat           SenseHatReading
 }
 
 type kofiData struct {
