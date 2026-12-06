@@ -17,7 +17,7 @@ func (s *Server) dashboard(w http.ResponseWriter, r *http.Request) {
 	%s
 </div>
 
-<div class="grid secondary">
+<div class="grid">
 	<div class="card subtle">
 		<h2><span class="icon">&#127777;</span> Sense HAT <span class="warn" title="Sensor sits directly on the RPi3 — reads several degrees high">&#9888;&#65039; unreliable</span></h2>
 		<div class="stats">
@@ -25,19 +25,18 @@ func (s *Server) dashboard(w http.ResponseWriter, r *http.Request) {
 			<div class="stat"><span class="label">Humidity</span><span class="stat-val">~%s<span class="unit">%%RH</span></span></div>
 			<div class="stat"><span class="label">Pressure</span><span class="stat-val">%s<span class="unit">hPa</span></span></div>
 		</div>
-		<p class="muted">Board-heated; temperature reads high. Pressure is reliable.</p>
 	</div>
 	<div class="card subtle">
 		<h2><span class="icon">&#9889;</span> Tibber</h2>
 		<div class="stats">
-			<div class="stat"><span class="label">Current price</span><span class="stat-val">%s<span class="unit">&ouml;re</span></span></div>
-			<div class="stat"><span class="label">Energy</span><span class="stat-sub">%s &ouml;re</span></div>
-			<div class="stat"><span class="label">Tax</span><span class="stat-sub">%s &ouml;re</span></div>
+			<div class="stat"><span class="label">Price</span><span class="stat-val">%s<span class="unit">&ouml;re</span></span></div>
+			<div class="stat"><span class="label">Energy</span><span class="stat-sub">%s</span></div>
+			<div class="stat"><span class="label">Tax</span><span class="stat-sub">%s</span></div>
 		</div>
 	</div>
 	<div class="card subtle">
 		<h2><span class="icon">&#128421;</span> Framebuffer</h2>
-		<a href="%s" target="_blank"><img id="fb-img" src="%s" style="width:100%%;border-radius:6px;border:1px solid var(--border);display:block;" alt="framebuffer"></a>
+		<a href="%s" target="_blank"><img id="fb-img" src="%s" alt="framebuffer"></a>
 	</div>
 </div>
 <p class="muted footer">Booted: %s &middot; Updated: %s</p>
@@ -71,6 +70,7 @@ func shortMAC(mac string) string {
 	return mac
 }
 
+// tempClass colors the temperature value: blue when cold, red when hot.
 func tempClass(t float64) string {
 	switch {
 	case t < 10:
@@ -81,6 +81,7 @@ func tempClass(t float64) string {
 	return ""
 }
 
+// seenAgo renders a compact relative timestamp like "12s" or "3m".
 func seenAgo(t time.Time) string {
 	d := time.Since(t)
 	switch {
@@ -92,6 +93,7 @@ func seenAgo(t time.Time) string {
 	return fmt.Sprintf("%dh", int(d.Hours()))
 }
 
+// batteryIcon returns an emoji roughly matching the charge level.
 func batteryIcon(mv uint16) string {
 	switch {
 	case mv < 2200:
