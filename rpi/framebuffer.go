@@ -67,6 +67,7 @@ func (s *Server) framebuffer(w http.ResponseWriter, r *http.Request) {
 	}
 
 	w.Header().Set("Content-Type", "image/png")
+	w.Header().Set("Cache-Control", "no-store")
 
 	var img image.Image = framebuffer
 

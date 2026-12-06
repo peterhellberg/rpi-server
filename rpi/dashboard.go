@@ -42,16 +42,26 @@ func (s *Server) dashboard(w http.ResponseWriter, r *http.Request) {
 <p class="muted footer">Booted: %s &middot; Updated: %s</p>
 <script>
 (function() {
-	if (window.__fbTimer) return;          // don't stack intervals on htmx re-render
-	window.__fbTimer = setInterval(function() {
+	if (window.__fbTimer) return;
+	window.__fbLast = window.__fbLast || Date.now();
+
+	function refresh() {
 		var img = document.getElementById('fb-img');
-		if (!img) return;                   // element gone after an htmx swap
+		if (!img) return;
+		var base = img.src.split('&t=')[0];
 		var pre = new Image();
-		pre.onload = function() {           // swap only once fully decoded — no flicker
+		pre.onload = function() {
 			img.src = pre.src;
+			window.__fbLast = Date.now();
 		};
-		pre.src = img.src.split('&t=')[0] + '&t=' + Date.now();
-	}, 2000);
+		pre.src = base + '&t=' + Date.now();
+	}
+
+	// first run right away so a fresh htmx swap doesn't linger on its initial src
+	refresh();
+	if (!window.__fbTimer) {
+		window.__fbTimer = setInterval(refresh, 2000);
+	}
 })();
 </script>
 `,
