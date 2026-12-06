@@ -1,11 +1,14 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
 	"flag"
 	"fmt"
+	"image"
+	"image/color"
 	"image/png"
 	"io"
 	"log"
@@ -17,16 +20,14 @@ import (
 	"sync"
 	"time"
 
-	evdev "github.com/MaitreDede/golang-evdev"
-	graphql "github.com/c7/graphql"
 	"github.com/go-ble/ble"
 	"github.com/go-ble/ble/linux"
 	"github.com/go-ble/ble/linux/hci/cmd"
-	color "github.com/nathany/bobblehat/sense/screen/color"
-	gfx "github.com/peterhellberg/gfx"
 	"github.com/peterhellberg/ruuvitag"
 
+	"rpi-server/input"
 	"rpi-server/screen"
+	rgb565 "rpi-server/screen/color"
 	"rpi-server/sensehat/humidity"
 	"rpi-server/sensehat/pressure"
 )
@@ -49,9 +50,15 @@ const tibberCurrentPriceQuery = `{
   }
 }`
 
-var framebuffer *screen.FrameBuffer
+var (
+	framebuffer   *screen.FrameBuffer
+	framebufferMu sync.RWMutex
+)
 
 func clear() {
+	framebufferMu.Lock()
+	defer framebufferMu.Unlock()
+
 	framebuffer = screen.NewFrameBuffer()
 
 	// Clear the Sense HAT screen
@@ -92,7 +99,7 @@ func main() {
 	if path != "" {
 		screen.Init()
 
-		device, err := openInputDevice(path)
+		device, err := input.Open(path)
 		if err != nil {
 			logger.Printf("Unable to open input device: %s\nError: %v\n", path, err)
 			os.Exit(1)
@@ -103,62 +110,48 @@ func main() {
 		clear()
 
 		for {
-			events, err := device.Read()
+			ev, err := device.Read()
 			if err != nil {
 				fmt.Printf("device.Read() Error: %v\n", err)
 				os.Exit(1)
 			}
 
-			for _, ev := range events {
-				switch ev.Type {
-				case evdev.EV_KEY:
-					ke := evdev.NewKeyEvent(&ev)
-
-					if ke.State != evdev.KeyDown {
-						continue
-					}
-
-					// Create a new framebuffer
-					fb := screen.NewFrameBuffer()
-
-					switch ke.Scancode {
-					case evdev.KEY_ENTER:
-						toggle = !toggle
-
-						fmt.Println("[ENTER]", toggle)
-
-						if toggle {
-							draw(fb, 0, 0, 8, 8, color.New(255, 255, 255))
-						}
-					case evdev.KEY_UP:
-						fmt.Println("[UP] YELLOW")
-						draw(fb, 0, 0, 8, 4, color.New(255, 255, 0))
-					case evdev.KEY_DOWN:
-						fmt.Println("[DOWN] RED")
-						draw(fb, 0, 4, 8, 8, color.New(255, 0, 0))
-					case evdev.KEY_LEFT:
-						fmt.Println("[LEFT] BLUE")
-						draw(fb, 0, 0, 4, 8, color.New(0, 0, 255))
-					case evdev.KEY_RIGHT:
-						fmt.Println("[RIGHT] GREEN")
-						draw(fb, 4, 0, 8, 8, color.New(0, 128, 0))
-					}
-
-					framebuffer = fb
-
-					screen.Draw(fb)
-				}
+			if ev.Type != input.EV_KEY || ev.Value != input.KeyDown {
+				continue
 			}
+
+			// Create a new framebuffer
+			fb := screen.NewFrameBuffer()
+
+			switch ev.Code {
+			case input.KEY_ENTER:
+				toggle = !toggle
+
+				fmt.Println("[ENTER]", toggle)
+
+				if toggle {
+					draw(fb, 0, 0, 8, 8, rgb565.New(255, 255, 255))
+				}
+			case input.KEY_UP:
+				fmt.Println("[UP] YELLOW")
+				draw(fb, 0, 0, 8, 4, rgb565.New(255, 255, 0))
+			case input.KEY_DOWN:
+				fmt.Println("[DOWN] RED")
+				draw(fb, 0, 4, 8, 8, rgb565.New(255, 0, 0))
+			case input.KEY_LEFT:
+				fmt.Println("[LEFT] BLUE")
+				draw(fb, 0, 0, 4, 8, rgb565.New(0, 0, 255))
+			case input.KEY_RIGHT:
+				fmt.Println("[RIGHT] GREEN")
+				draw(fb, 4, 0, 8, 8, rgb565.New(0, 128, 0))
+			}
+
+			framebufferMu.Lock()
+			framebuffer = fb
+			screen.Draw(fb)
+			framebufferMu.Unlock()
 		}
 	}
-}
-
-func openInputDevice(path string) (*evdev.InputDevice, error) {
-	if !evdev.IsInputDevice(path) {
-		return nil, fmt.Errorf("not an input device")
-	}
-
-	return evdev.Open(path)
 }
 
 func handleSignals(logger *log.Logger) {
@@ -168,7 +161,11 @@ func handleSignals(logger *log.Logger) {
 
 	go func() {
 		for range c {
-			if framebuffer != nil {
+			framebufferMu.RLock()
+			initialized := framebuffer != nil
+			framebufferMu.RUnlock()
+
+			if initialized {
 				logger.Println("Clearing the screen...")
 
 				clear()
@@ -179,7 +176,7 @@ func handleSignals(logger *log.Logger) {
 	}()
 }
 
-func draw(fb *screen.FrameBuffer, a, b, m, n int, c color.Color) {
+func draw(fb *screen.FrameBuffer, a, b, m, n int, c rgb565.Color) {
 	for i := a; i < m; i++ {
 		for j := b; j < n; j++ {
 			fb.SetPixel(i, j, c)
@@ -208,7 +205,6 @@ func getAddr() string {
 func newServer(options ...Option) *Server {
 	s := &Server{
 		logger: log.New(io.Discard, "", 0),
-		tibber: graphql.NewClient(tibberGraphqlEndpoint),
 		ruuvi:  newRuuviStore(),
 		Index: Index{
 			Booted:      time.Now(),
@@ -240,6 +236,7 @@ func logWith(logger *log.Logger) Option {
 }
 
 type senseHat struct {
+	mu       sync.Mutex
 	humidity *humidity.Sensor
 	pressure *pressure.Sensor
 }
@@ -272,6 +269,9 @@ func senseHatSensors() Option {
 }
 
 func (s *senseHat) readings() (SenseHatReading, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
 	var r SenseHatReading
 	var errs []error
 
@@ -440,9 +440,11 @@ type Server struct {
 	Index
 	mux         *http.ServeMux
 	logger      *log.Logger
-	tibber      *graphql.Client
 	senseHat    *senseHat
 	ruuvi       *ruuviStore
+	tibberMu    sync.Mutex
+	tibberPrice tibberCurrentPrice
+	tibberAt    time.Time
 	kofiKey     string
 	tibberToken string
 }
@@ -463,7 +465,17 @@ type tibberCurrentPrice struct {
 	Tax    float64
 }
 
+const tibberTTL = time.Minute
+
 func (s *Server) tibberCurrentPrice(ctx context.Context) (tibberCurrentPrice, error) {
+	s.tibberMu.Lock()
+	if time.Since(s.tibberAt) < tibberTTL {
+		cached := s.tibberPrice
+		s.tibberMu.Unlock()
+		return cached, nil
+	}
+	s.tibberMu.Unlock()
+
 	var resp struct {
 		Viewer struct {
 			Home struct {
@@ -476,51 +488,114 @@ func (s *Server) tibberCurrentPrice(ctx context.Context) (tibberCurrentPrice, er
 		}
 	}
 
-	req := s.tibberRequest(tibberCurrentPriceQuery)
-
-	if err := s.tibber.Run(ctx, req, &resp); err != nil {
+	if err := s.graphQL(ctx, tibberCurrentPriceQuery, &resp); err != nil {
 		return tibberCurrentPrice{}, err
 	}
 
-	return resp.Viewer.Home.CurrentSubscription.PriceInfo.Current, nil
+	price := resp.Viewer.Home.CurrentSubscription.PriceInfo.Current
+
+	s.tibberMu.Lock()
+	s.tibberPrice = price
+	s.tibberAt = time.Now()
+	s.tibberMu.Unlock()
+
+	return price, nil
 }
 
-func (s *Server) tibberRequest(query string) *graphql.Request {
-	req := graphql.NewRequest(query)
+func (s *Server) graphQL(ctx context.Context, query string, resp any) error {
+	body, err := json.Marshal(struct {
+		Query string `json:"query"`
+	}{Query: query})
+	if err != nil {
+		return err
+	}
 
-	req.Header.Add("Authorization", "Bearer "+s.tibberToken)
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, tibberGraphqlEndpoint, bytes.NewReader(body))
+	if err != nil {
+		return err
+	}
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Authorization", "Bearer "+s.tibberToken)
 
-	return req
+	res, err := http.DefaultClient.Do(req)
+	if err != nil {
+		return err
+	}
+	defer res.Body.Close()
+
+	var gr struct {
+		Data   json.RawMessage `json:"data"`
+		Errors []struct {
+			Message string `json:"message"`
+		} `json:"errors"`
+	}
+
+	if err := json.NewDecoder(res.Body).Decode(&gr); err != nil {
+		if res.StatusCode != http.StatusOK {
+			return fmt.Errorf("tibber: status %d", res.StatusCode)
+		}
+		return err
+	}
+
+	if len(gr.Errors) > 0 {
+		return errors.New(gr.Errors[0].Message)
+	}
+	if len(gr.Data) == 0 {
+		return errors.New("tibber: empty data")
+	}
+
+	return json.Unmarshal(gr.Data, resp)
+}
+
+func scaleImage(img image.Image, scale int) image.Image {
+	b := img.Bounds()
+	out := image.NewRGBA(image.Rect(0, 0, b.Dx()*scale, b.Dy()*scale))
+
+	for y := 0; y < b.Dy(); y++ {
+		for x := 0; x < b.Dx(); x++ {
+			c := img.At(b.Min.X+x, b.Min.Y+y)
+			for dy := 0; dy < scale; dy++ {
+				for dx := 0; dx < scale; dx++ {
+					out.SetRGBA(x*scale+dx, y*scale+dy, color.RGBAModel.Convert(c).(color.RGBA))
+				}
+			}
+		}
+	}
+
+	return out
 }
 
 func (s *Server) index(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/json; charset=utf-8")
 
+	idx := s.Index
+
 	if tcp, err := s.tibberCurrentPrice(r.Context()); err == nil {
-		s.TibberCurrentPrice = tibberCurrentPrice{
+		idx.TibberCurrentPrice = tibberCurrentPrice{
 			Total:  math.Round(tcp.Total * 100),
 			Energy: math.Round(tcp.Energy * 100),
 			Tax:    math.Round(tcp.Tax * 100),
 		}
 
-		s.log("TibberCurrentPrice: %v", s.TibberCurrentPrice)
+		s.log("TibberCurrentPrice: %v", idx.TibberCurrentPrice)
 	} else {
 		s.log("Error: %v", err)
 	}
 
-	idx := s.Index
 	idx.RuuviTags = s.ruuvi.snapshot()
 
 	if s.senseHat != nil {
-		r, err := s.senseHat.readings()
+		reading, err := s.senseHat.readings()
 		if err != nil {
 			s.log("SenseHatReading error: %v", err)
 		}
 
-		idx.SenseHat = r
+		idx.SenseHat = reading
 	}
 
-	json.NewEncoder(w).Encode(idx)
+	if err := json.NewEncoder(w).Encode(idx); err != nil {
+		s.log("Error encoding index: %v", err)
+	}
 }
 
 type Index struct {
@@ -560,13 +635,16 @@ func (s *Server) kofi(w http.ResponseWriter, r *http.Request) {
 
 	s.log("Ko-fi: %+v", data)
 
-	m, err := gfx.DecodePNGBytes(kofiImage)
+	m, err := png.Decode(bytes.NewReader(kofiImage))
 	if err != nil {
 		s.log("Error: %v", err)
 		return
 	}
 
-	if m.Bounds().Eq(gfx.IR(0, 0, 8, 8)) {
+	if m.Bounds().Eq(image.Rect(0, 0, 8, 8)) {
+		framebufferMu.Lock()
+		defer framebufferMu.Unlock()
+
 		if framebuffer != nil {
 			framebuffer.SetImage(m)
 			screen.Draw(framebuffer)
@@ -575,32 +653,45 @@ func (s *Server) kofi(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) framebuffer(w http.ResponseWriter, r *http.Request) {
-	if framebuffer == nil {
-		w.WriteHeader(http.StatusNoContent)
-		return
-	}
-
 	if r.Method == http.MethodPost {
 		s.updateFramebuffer(w, r)
 		return
 	}
 
-	if scale, err := strconv.Atoi(r.URL.Query().Get("scale")); err == nil && scale > 1 && scale <= 100 {
-		png.Encode(w, gfx.NewScaledImage(framebuffer, float64(scale)))
+	framebufferMu.RLock()
+	defer framebufferMu.RUnlock()
 
+	if framebuffer == nil {
+		w.WriteHeader(http.StatusNoContent)
 		return
 	}
 
-	png.Encode(w, framebuffer)
+	w.Header().Set("Content-Type", "image/png")
+
+	var img image.Image = framebuffer
+	if scale, err := strconv.Atoi(r.URL.Query().Get("scale")); err == nil && scale > 1 && scale <= 100 {
+		img = scaleImage(framebuffer, scale)
+	}
+
+	if err := png.Encode(w, img); err != nil {
+		s.log("Error encoding framebuffer: %v", err)
+	}
 }
 
 func (s *Server) updateFramebuffer(w http.ResponseWriter, r *http.Request) {
-	m, err := gfx.DecodePNG(r.Body)
+	defer r.Body.Close()
+
+	r.Body = http.MaxBytesReader(w, r.Body, 1<<20)
+
+	m, err := png.Decode(r.Body)
 	if err != nil {
 		s.log("Error: %v", err)
+		w.WriteHeader(http.StatusBadRequest)
 		return
 	}
-	defer r.Body.Close()
+
+	framebufferMu.Lock()
+	defer framebufferMu.Unlock()
 
 	if framebuffer == nil {
 		w.WriteHeader(http.StatusServiceUnavailable)
@@ -609,7 +700,7 @@ func (s *Server) updateFramebuffer(w http.ResponseWriter, r *http.Request) {
 
 	b := m.Bounds()
 
-	if b.Eq(gfx.IR(0, 0, 8, 8)) {
+	if b.Eq(image.Rect(0, 0, 8, 8)) {
 		framebuffer.SetImage(m)
 		screen.Draw(framebuffer)
 	} else {
@@ -640,17 +731,22 @@ func (s *Server) pixel(w http.ResponseWriter, r *http.Request) {
 		B uint8
 	}
 
+	r.Body = http.MaxBytesReader(w, r.Body, 4096)
+
 	if err := json.NewDecoder(r.Body).Decode(&v); err != nil {
 		w.WriteHeader(http.StatusBadRequest)
 		return
 	}
+
+	framebufferMu.Lock()
+	defer framebufferMu.Unlock()
 
 	if framebuffer == nil {
 		w.WriteHeader(http.StatusServiceUnavailable)
 		return
 	}
 
-	c := gfx.ColorRGBA(v.R, v.G, v.B, 0xff)
+	c := color.RGBA{R: v.R, G: v.G, B: v.B, A: 0xff}
 
 	framebuffer.Set(v.X, v.Y, c)
 
@@ -658,7 +754,11 @@ func (s *Server) pixel(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) favicon(w http.ResponseWriter, r *http.Request) {
-	w.Write(faviconData)
+	w.Header().Set("Content-Type", "image/png")
+
+	if _, err := w.Write(faviconData); err != nil {
+		s.log("Error writing favicon: %v", err)
+	}
 }
 
 var faviconData = []byte{

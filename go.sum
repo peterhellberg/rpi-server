@@ -1,9 +1,5 @@
 github.com/BurntSushi/toml v0.3.1/go.mod h1:xHWCNGjB5oqiDr8zfno3MHue2Ht5sIBksp03qcyfWMU=
 github.com/JuulLabs-OSS/cbgo v0.0.1/go.mod h1:L4YtGP+gnyD84w7+jN66ncspFRfOYB5aj9QSXaFHmBA=
-github.com/MaitreDede/golang-evdev v0.0.0-20190830025009-af15a8dfbfeb h1:+WB21GRiYrQ5ZbJ2TY5KGK9L6A4TXERi2YOjQjY70C8=
-github.com/MaitreDede/golang-evdev v0.0.0-20190830025009-af15a8dfbfeb/go.mod h1:3BJX+cWAqw734ApZ0+X4pkPiIgnTwD/oy/ao1hId5ME=
-github.com/c7/graphql v0.0.0-20220614084920-abbc4686ffee h1:dEwfQ758HHSAtfYiDEp0iTvQYmGzh3UzEC1BUHC1VPo=
-github.com/c7/graphql v0.0.0-20220614084920-abbc4686ffee/go.mod h1:r4EqMLlNgKDyRXHGzvGLckM0MQHB3uRezwu+nx4EGKc=
 github.com/cpuguy83/go-md2man/v2 v2.0.0-20190314233015-f79a8a8ca69d/go.mod h1:maD7wRr/U5Z6m/iR4s+kqSMx2CaBsrgA7czyZG/E6dU=
 github.com/davecgh/go-spew v1.1.0/go.mod h1:J7Y8YcW2NihsgmVo/mv3lAwl/skON4iLHjSsI+c5H38=
 github.com/davecgh/go-spew v1.1.1 h1:vj9j/u1bqnvCEfJOwUhtlOARqs3+rkHYY13jYWTU97c=
@@ -19,10 +15,6 @@ github.com/mgutz/ansi v0.0.0-20170206155736-9520e82c474b h1:j7+1HpAFS1zy5+Q4qx1f
 github.com/mgutz/ansi v0.0.0-20170206155736-9520e82c474b/go.mod h1:01TrycV0kFyexm33Z7vhZRXopbI8J3TDReVlkTgMUxE=
 github.com/mgutz/logxi v0.0.0-20161027140823-aebf8a7d67ab h1:n8cgpHzJ5+EDyDri2s/GC7a9+qK3/YEGnBsd0uS/8PY=
 github.com/mgutz/logxi v0.0.0-20161027140823-aebf8a7d67ab/go.mod h1:y1pL58r5z2VvAjeG1VLGc8zOQgSOzbKN7kMHPvFXJ+8=
-github.com/nathany/bobblehat v0.0.0-20170421151738-14b0d1b4643e h1:laO0ulsXfuedAk+m0frxy+o7uaoclS9SsVTBCSl6bew=
-github.com/nathany/bobblehat v0.0.0-20170421151738-14b0d1b4643e/go.mod h1:rxS+MnnPI6N0Ia8dxXUxQBrpvCXvOsGF3kAsnNMlF4Y=
-github.com/peterhellberg/gfx v0.0.0-20200301201759-ab85d940ef73 h1:yPV7lSd4FEtlKC7NwJmBMrXI4u5M2UtNm6SNZYwrv/w=
-github.com/peterhellberg/gfx v0.0.0-20200301201759-ab85d940ef73/go.mod h1:itlt/V2ABb7sDu42VXQHXmQ4KOdrEbFZDVIaHsRcwak=
 github.com/peterhellberg/ruuvitag v0.1.0 h1:wAPf68X3fsB0xm7pJJgE5TaXzY9DhHKg0zI9t5eav9c=
 github.com/peterhellberg/ruuvitag v0.1.0/go.mod h1:fY7K8e1sq2DQKFBpa6cQ6E9IwhJFwDQevoALJP9RCCw=
 github.com/pkg/errors v0.8.1 h1:iURUrRGxPUNPdy5/HRSm+Yj6okJ6UtLINN0Q9M4+h3I=
