@@ -6,7 +6,6 @@ github.com/MaitreDede/golang-evdev
 github.com/c7/graphql
 # github.com/nathany/bobblehat v0.0.0-20170421151738-14b0d1b4643e
 ## explicit
-github.com/nathany/bobblehat/sense/screen
 github.com/nathany/bobblehat/sense/screen/color
 github.com/nathany/bobblehat/sense/screen/texture
 # github.com/peterhellberg/gfx v0.0.0-20200301201759-ab85d940ef73
