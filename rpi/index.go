@@ -115,10 +115,12 @@ const indexHTML = `<!DOCTYPE html>
     .tag .muted { font-size: 0.7rem; }
     
     /* Framebuffer image: fully visible, scaled down to fit the box */
+    #fb { min-height: 140px; }
     #fb-img {
-      max-height: 140px;
+      height: 140px;
       width: 100%;
       object-fit: contain;
+      image-rendering: pixelated;
       background: #0a0a0a;
       border-radius: 6px;
       border: 1px solid #333;

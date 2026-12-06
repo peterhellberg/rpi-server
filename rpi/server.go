@@ -27,6 +27,7 @@ func NewServer(options ...Option) *Server {
 	s.mux.HandleFunc("/dashboard", s.dashboard)
 	s.mux.HandleFunc("/clear", s.clear)
 	s.mux.HandleFunc("/pixel", s.pixel)
+	s.mux.HandleFunc("/framebuffer", s.framebufferHTML)
 	s.mux.HandleFunc("/framebuffer.png", s.framebuffer)
 	s.mux.HandleFunc("/favicon.ico", s.favicon)
 	s.mux.HandleFunc("/webhooks/ko-fi", s.kofi)

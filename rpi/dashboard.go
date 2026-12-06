@@ -36,34 +36,10 @@ func (s *Server) dashboard(w http.ResponseWriter, r *http.Request) {
 	</div>
 	<div class="card subtle">
 		<h2><span class="icon">&#128421;</span> Framebuffer</h2>
-		<a href="%s" target="_blank"><img id="fb-img" src="%s" alt="framebuffer"></a>
+		<div id="fb" hx-get="/framebuffer" hx-trigger="load, every 2s" hx-swap="innerHTML" hx-preserve="true"></div>
 	</div>
 </div>
 <p class="muted footer">Booted: %s &middot; Updated: %s</p>
-<script>
-(function() {
-	if (window.__fbTimer) return;
-	window.__fbLast = window.__fbLast || Date.now();
-
-	function refresh() {
-		var img = document.getElementById('fb-img');
-		if (!img) return;
-		var base = img.src.split('&t=')[0];
-		var pre = new Image();
-		pre.onload = function() {
-			img.src = pre.src;
-			window.__fbLast = Date.now();
-		};
-		pre.src = base + '&t=' + Date.now();
-	}
-
-	// first run right away so a fresh htmx swap doesn't linger on its initial src
-	refresh();
-	if (!window.__fbTimer) {
-		window.__fbTimer = setInterval(refresh, 2000);
-	}
-})();
-</script>
 `,
 		renderRuuviTags(data.RuuviTags),
 		tempClass(data.SenseHat.Temperature),
@@ -73,8 +49,6 @@ func (s *Server) dashboard(w http.ResponseWriter, r *http.Request) {
 		fmt.Sprintf("%.0f", data.TibberCurrentPrice.Total),
 		fmt.Sprintf("%.0f", data.TibberCurrentPrice.Energy),
 		fmt.Sprintf("%.0f", data.TibberCurrentPrice.Tax),
-		data.Framebuffer,
-		data.Framebuffer,
 		data.Booted.Format(time.RFC1123),
 		time.Now().Format("15:04:05"),
 	)
